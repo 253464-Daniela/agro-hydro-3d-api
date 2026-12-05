@@ -37,3 +37,35 @@ class UserResponse(BaseModel):
 
 class ParcelAccessAssignRequest(BaseModel):
     parcel_ids: list[UUID] = Field(min_length=1)
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+class UserUpdateRequest(BaseModel):
+    full_name: str | None = Field(default=None, min_length=2, max_length=255)
+    role: UserRole | None = None
+    is_active: bool | None = None
+
+
+class AuditLogResponse(BaseModel):
+    id: UUID
+    user_id: UUID | None
+    action: str
+    resource_type: str
+    resource_id: str | None
+    details: dict | None
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
+class BackupTriggerResponse(BaseModel):
+    backup_key: str
+    storage_uri: str
+    created_at: datetime
+    users_count: int
+    parcels_count: int
+    simulations_count: int
