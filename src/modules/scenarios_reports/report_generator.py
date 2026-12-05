@@ -96,7 +96,55 @@ def build_pdf_report(parcel: Parcel, simulation: Simulation) -> bytes:
 
     pdf.ln(4)
     pdf.set_font("Helvetica", "B", 11)
-    pdf.cell(0, 7, "2. Distribucion de Susceptibilidad (Inundacion y Erosion)", ln=True)
+    pdf.cell(0, 7, "2. Grafica de Balance Hidrico (Escurrimiento vs Infiltracion)", ln=True)
+    total_rain = max(0.01, float(simulation.estimated_runoff_depth_mm) + float(simulation.estimated_infiltration_mm))
+    q_pct = float(simulation.estimated_runoff_depth_mm) / total_rain
+    f_pct = max(0.0, 1.0 - q_pct)
+    bar_x, bar_y, bar_w, bar_h = 12.0, pdf.get_y() + 1.0, 180.0, 8.0
+    pdf.set_fill_color(14, 165, 233)
+    if q_pct > 0:
+        pdf.rect(bar_x, bar_y, bar_w * q_pct, bar_h, "F")
+    pdf.set_fill_color(16, 185, 129)
+    if f_pct > 0:
+        pdf.rect(bar_x + bar_w * q_pct, bar_y, bar_w * f_pct, bar_h, "F")
+    pdf.set_y(bar_y + bar_h + 2.0)
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.cell(
+        0,
+        5,
+        f"Azul = Escurrimiento {simulation.estimated_runoff_depth_mm:.2f} mm ({q_pct*100:.1f}%) | "
+        f"Verde = Infiltracion {simulation.estimated_infiltration_mm:.2f} mm ({f_pct*100:.1f}%)",
+        ln=True,
+    )
+
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 7, "3. Distribucion de Susceptibilidad (Inundacion y Erosion)", ln=True)
+    risk_colors = {
+        "MUY_BAJA": (15, 115, 71),
+        "BAJA": (51, 204, 102),
+        "MEDIA": (242, 204, 38),
+        "ALTA": (242, 115, 26),
+        "MUY_ALTA": (224, 38, 38),
+    }
+    for rtype, rlabel in (("INUNDACION", "Inundacion (TWI/ISI)"), ("EROSION", "Erosion (SPI/RUSLE)")):
+        items = {r.level: r for r in (simulation.risk_summaries or []) if r.risk_type == rtype}
+        if not items:
+            continue
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.cell(0, 5, rlabel, ln=True)
+        rx, ry = 12.0, pdf.get_y() + 0.5
+        cursor_x = rx
+        for lvl in ("MUY_BAJA", "BAJA", "MEDIA", "ALTA", "MUY_ALTA"):
+            item = items.get(lvl)
+            if item and item.affected_area_pct > 0:
+                seg_w = bar_w * (item.affected_area_pct / 100.0)
+                rgb = risk_colors[lvl]
+                pdf.set_fill_color(*rgb)
+                pdf.rect(cursor_x, ry, seg_w, 6.0, "F")
+                cursor_x += seg_w
+        pdf.set_y(ry + 7.5)
+
     pdf.set_font("Helvetica", "", 9)
     for r in simulation.risk_summaries or []:
         pdf.cell(
@@ -109,7 +157,7 @@ def build_pdf_report(parcel: Parcel, simulation: Simulation) -> bytes:
     if simulation.model_warnings:
         pdf.ln(4)
         pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(0, 7, "3. Notas Tecnicas y Advertencias", ln=True)
+        pdf.cell(0, 7, "4. Notas Tecnicas y Advertencias", ln=True)
         pdf.set_font("Helvetica", "", 9)
         for w in simulation.model_warnings:
             safe_w = w.encode("latin-1", "replace").decode("latin-1")
