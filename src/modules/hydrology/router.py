@@ -1,9 +1,11 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from geoalchemy2.functions import ST_DWithin
+from sqlalchemy import cast, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from geoalchemy2 import Geography
 
 from src.core.database import get_db
 from src.modules.auth_users.dependencies import (
@@ -150,7 +152,27 @@ async def create_simulation(
         rusle_c=rusle_c,
         rusle_p=rusle_p,
         hydro_method=payload.hydro_method,
+        risk_thresholds=payload.risk_thresholds,
     )
+
+    # RF-08.9: Detectar parcelas vecinas en buffer de 200 m que puedan aportar escurrimiento externo
+    neighbors_res = await db.execute(
+        select(Parcel).where(
+            Parcel.id != parcel.id,
+            Parcel.is_active.is_(True),
+            ST_DWithin(
+                cast(Parcel.geom_4326, Geography),
+                cast(parcel.geom_4326, Geography),
+                200.0,
+            ),
+        )
+    )
+    nearby_parcels = neighbors_res.scalars().all()
+    if nearby_parcels:
+        codes = ", ".join(p.code for p in nearby_parcels[:5])
+        zone_warnings.append(
+            f"Parcelas vecinas a <=200 m ({codes}): considerar posible escurrimiento entrante externo (RF-08.9)."
+        )
 
     sim = Simulation(
         parcel_id=parcel.id,

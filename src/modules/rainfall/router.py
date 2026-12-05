@@ -2,10 +2,10 @@ import io
 from uuid import UUID
 
 import pandas as pd
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from geoalchemy2.shape import from_shape, to_shape
 from shapely.geometry import Point
-from sqlalchemy import or_, select
+from sqlalchemy import extract, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.database import get_db
@@ -151,19 +151,30 @@ async def create_rainfall_event(
 @router.get("/events", response_model=list[RainfallEventResponse])
 async def list_rainfall_events(
     parcel_id: UUID | None = None,
+    year: int | None = Query(default=None, ge=1900, le=2100),
+    month: int | None = Query(default=None, ge=1, le=12),
+    day: int | None = Query(default=None, ge=1, le=31),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> list[RainfallEventResponse]:
-    """Lista eventos de lluvia globales o asociados a una parcela."""
+    """Lista eventos de lluvia filtrables por parcela, año, mes y día (RF-04.10)."""
+    ref_dt = func.coalesce(RainfallEvent.started_at, RainfallEvent.created_at)
     if parcel_id is not None:
         await verify_parcel_access(parcel_id, current_user, db)
-        stmt = (
-            select(RainfallEvent)
-            .where(or_(RainfallEvent.parcel_id == parcel_id, RainfallEvent.parcel_id.is_(None)))
-            .order_by(RainfallEvent.created_at.desc())
+        stmt = select(RainfallEvent).where(
+            or_(RainfallEvent.parcel_id == parcel_id, RainfallEvent.parcel_id.is_(None))
         )
     else:
-        stmt = select(RainfallEvent).order_by(RainfallEvent.created_at.desc())
+        stmt = select(RainfallEvent)
+
+    if year is not None:
+        stmt = stmt.where(extract("year", ref_dt) == year)
+    if month is not None:
+        stmt = stmt.where(extract("month", ref_dt) == month)
+    if day is not None:
+        stmt = stmt.where(extract("day", ref_dt) == day)
+
+    stmt = stmt.order_by(RainfallEvent.created_at.desc())
 
     res = await db.execute(stmt)
     events = res.scalars().all()

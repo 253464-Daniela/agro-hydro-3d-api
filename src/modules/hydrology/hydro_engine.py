@@ -83,17 +83,32 @@ def _minmax_norm(arr: np.ndarray) -> np.ndarray:
     return (arr - min_v) / span
 
 
+def _build_risk_levels(thresholds: list[float] | None = None) -> list[tuple[str, float, float]]:
+    if not thresholds or len(thresholds) != 4:
+        return RISK_LEVELS
+    t1, t2, t3, t4 = sorted(max(0.0, min(100.0, float(x))) for x in thresholds)
+    return [
+        ("MUY_BAJA", 0.0, t1),
+        ("BAJA", t1, t2),
+        ("MEDIA", t2, t3),
+        ("ALTA", t3, t4),
+        ("MUY_ALTA", t4, 100.01),
+    ]
+
+
 def _summarize_risk_levels(
     index_grid: np.ndarray,
     total_area_ha: float,
+    risk_thresholds: list[float] | None = None,
 ) -> list[dict[str, float | str]]:
     """Clasifica el índice [0..100] en 5 niveles garantizando suma == 100.0% (RN-RSK-03)."""
+    levels = _build_risk_levels(risk_thresholds)
     total_cells = int(index_grid.size)
     summaries: list[dict[str, float | str]] = []
     accum_pct = 0.0
 
-    for idx, (level, low, high) in enumerate(RISK_LEVELS):
-        if idx < len(RISK_LEVELS) - 1:
+    for idx, (level, low, high) in enumerate(levels):
+        if idx < len(levels) - 1:
             count = int(np.sum((index_grid >= low) & (index_grid < high)))
             pct = round((count / total_cells) * 100.0, 2)
             accum_pct += pct
@@ -130,6 +145,7 @@ def run_hydrological_simulation(
     rusle_c: float = 0.35,
     rusle_p: float = 1.0,
     hydro_method: str = "SCS_CN_AND_RATIONAL",
+    risk_thresholds: list[float] | None = None,
 ) -> SimulationResult:
     """Ejecuta simulación espacial SCS-CN, Método Racional y susceptibilidad TWI/SPI."""
     warnings: list[str] = []
@@ -213,8 +229,8 @@ def run_hydrological_simulation(
         runoff_grid_mm=np.round(runoff_grid, 2).tolist(),
         flood_isi_grid=np.round(isi_grid, 1).tolist(),
         erosion_ies_grid=np.round(ies_grid, 1).tolist(),
-        flood_summary=_summarize_risk_levels(isi_grid, area_ha),
-        erosion_summary=_summarize_risk_levels(ies_grid, area_ha),
+        flood_summary=_summarize_risk_levels(isi_grid, area_ha, risk_thresholds),
+        erosion_summary=_summarize_risk_levels(ies_grid, area_ha, risk_thresholds),
         warnings=warnings,
         origin_tag=ORIGIN_TAG_ESTIMATED,
     )

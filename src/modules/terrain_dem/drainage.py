@@ -64,8 +64,32 @@ def extract_drainage_network_geojson(
                         "type": "LineString",
                         "coordinates": [[round(lon0, 6), round(lat0, 6)], [round(lon1, 6), round(lat1, 6)]],
                     },
-                    "properties": {"flow_acc": acc_val},
+                    "properties": {"feature_type": "channel", "flow_acc": acc_val},
                 }
             )
+
+    # RF-05.7 / RF-05.8: Puntos de convergencia / desagüe (top 5 nodos con mayor acumulación)
+    flat_indices = np.argsort(flow_acc, axis=None)[::-1]
+    selected_nodes: list[tuple[int, int]] = []
+    for idx in flat_indices:
+        rr, cc = divmod(int(idx), cols)
+        acc_val = int(flow_acc[rr, cc])
+        if acc_val < effective_threshold:
+            break
+        if any(abs(rr - sr) <= 2 and abs(cc - sc) <= 2 for sr, sc in selected_nodes):
+            continue
+        selected_nodes.append((rr, cc))
+        x_node = minx_utm + (cc + 0.5) * cell_size_m
+        y_node = maxy_utm - (rr + 0.5) * cell_size_m
+        lon_n, lat_n = to_4326.transform(x_node, y_node)
+        features.append(
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [round(lon_n, 6), round(lat_n, 6)]},
+                "properties": {"feature_type": "pour_point", "flow_acc": acc_val},
+            }
+        )
+        if len(selected_nodes) >= 5:
+            break
 
     return {"type": "FeatureCollection", "features": features}

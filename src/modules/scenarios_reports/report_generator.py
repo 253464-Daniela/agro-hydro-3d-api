@@ -156,11 +156,13 @@ def build_pdf_report(parcel: Parcel, simulation: Simulation) -> bytes:
 
     if simulation.model_warnings:
         pdf.ln(4)
+        pdf.set_x(pdf.l_margin)
         pdf.set_font("Helvetica", "B", 11)
         pdf.cell(0, 7, "4. Notas Tecnicas y Advertencias", ln=True)
         pdf.set_font("Helvetica", "", 9)
         for w in simulation.model_warnings:
             safe_w = w.encode("latin-1", "replace").decode("latin-1")
-            pdf.multi_cell(0, 5, f"* {safe_w}")
+            pdf.set_x(pdf.l_margin)
+            pdf.multi_cell(pdf.epw, 5, f"* {safe_w}")
 
     return bytes(pdf.output())

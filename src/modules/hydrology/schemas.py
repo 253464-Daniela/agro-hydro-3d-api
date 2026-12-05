@@ -15,6 +15,12 @@ class SimulationCreateRequest(BaseModel):
     )
     amc_condition: str = Field(default="AMC_II", pattern="^(AMC_I|AMC_II|AMC_III)$")
     ia_lambda_ratio: float = Field(default=0.20, ge=0.05, le=0.30)
+    risk_thresholds: list[float] | None = Field(
+        default=None,
+        min_length=4,
+        max_length=4,
+        description="Umbrales ascendentes [t1, t2, t3, t4] en 0..100 para clasificar 5 niveles (RF-08.6).",
+    )
 
 
 class RiskSummaryItem(BaseModel):
