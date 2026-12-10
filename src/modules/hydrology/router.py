@@ -159,10 +159,9 @@ async def create_simulation(
     neighbors_res = await db.execute(
         select(Parcel).where(
             Parcel.id != parcel.id,
-            Parcel.is_active.is_(True),
             ST_DWithin(
-                cast(Parcel.geom_4326, Geography),
-                cast(parcel.geom_4326, Geography),
+                cast(Parcel.boundary_geom, Geography),
+                cast(parcel.boundary_geom, Geography),
                 200.0,
             ),
         )
