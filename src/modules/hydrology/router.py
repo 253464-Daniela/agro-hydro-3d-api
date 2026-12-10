@@ -1,11 +1,9 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from geoalchemy2.functions import ST_DWithin
-from sqlalchemy import cast, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
-from geoalchemy2 import Geography
 
 from src.core.database import get_db
 from src.modules.auth_users.dependencies import (
@@ -156,12 +154,13 @@ async def create_simulation(
     )
 
     # RF-08.9: Detectar parcelas vecinas en buffer de 200 m que puedan aportar escurrimiento externo
+    target_geom = select(Parcel.boundary_geom).where(Parcel.id == parcel.id).scalar_subquery()
     neighbors_res = await db.execute(
         select(Parcel).where(
             Parcel.id != parcel.id,
-            ST_DWithin(
-                cast(Parcel.boundary_geom, Geography),
-                cast(parcel.boundary_geom, Geography),
+            func.ST_DWithin(
+                func.ST_Transform(Parcel.boundary_geom, parcel.utm_epsg),
+                func.ST_Transform(target_geom, parcel.utm_epsg),
                 200.0,
             ),
         )
